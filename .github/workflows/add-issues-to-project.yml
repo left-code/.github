@@ -10,6 +10,10 @@
 #   Repository access: All repositories, Issues: Read-only
 #   Account permissions: Projects: Read and write
 # (or a classic token with the `repo` and `project` scopes).
+#
+# Optional secret EXCLUDED_REPOS: space-separated repository names (without the owner) whose
+# issues are never added. A secret, not a variable, because the names of private repositories
+# must not appear in this public file or its logs.
 
 name: Add issues to project
 
@@ -31,6 +35,7 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+      EXCLUDED_REPOS: ${{ secrets.EXCLUDED_REPOS }}
       OWNER: left-code
       PROJECT_NUMBER: '5'
     steps:
@@ -45,6 +50,9 @@ jobs:
           fi
 
           query="user:${OWNER} is:issue is:open archived:false -project:${OWNER}/${PROJECT_NUMBER}"
+          for repo in ${EXCLUDED_REPOS:-}; do
+            query="${query} -repo:${OWNER}/${repo}"
+          done
           mapfile -t urls < <(gh api -X GET search/issues --paginate \
             -f q="${query}" -f per_page=100 --jq '.items[].html_url')
 
@@ -63,6 +71,6 @@ jobs:
 
           echo "Added: ${added}, failed: ${failed}"
           if [ "${failed}" -gt 0 ]; then
-            echo "::error::${failed} issue(s) could not be added. Run the search locally to see which: gh api -X GET search/issues -f q='${query}'"
+            echo "::error::${failed} issue(s) could not be added. Run the search locally to see which (see the query in this workflow)."
             exit 1
           fi
