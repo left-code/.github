@@ -1,4 +1,4 @@
-# Adds every open issue from any non-archived left-code repository to the
+# Adds every open issue from any private, non-archived left-code repository to the
 # "Left Code Development" project (user project 5) if it is not on it yet.
 # GitHub's built-in auto-add workflow covers one repository each and is capped per plan.
 #
@@ -49,7 +49,7 @@ jobs:
             exit 1
           fi
 
-          query="user:${OWNER} is:issue is:open archived:false -project:${OWNER}/${PROJECT_NUMBER}"
+          query="user:${OWNER} is:issue is:open is:private archived:false -project:${OWNER}/${PROJECT_NUMBER}"
           for repo in ${EXCLUDED_REPOS:-}; do
             query="${query} -repo:${OWNER}/${repo}"
           done
