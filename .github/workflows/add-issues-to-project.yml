@@ -1,0 +1,68 @@
+# Adds every open issue from any non-archived left-code repository to the
+# "Left Code Development" project (user project 5) if it is not on it yet.
+# GitHub's built-in auto-add workflow covers one repository each and is capped per plan.
+#
+# This repository is public, so its run logs are public too: the job prints counts only,
+# never repository names, issue numbers or titles (many of the repositories are private).
+# It runs on a schedule or by hand only, never on pull requests, so a fork cannot reach the token.
+#
+# Requires the secret PROJECT_TOKEN: a fine-grained personal access token of left-code with
+#   Repository access: All repositories, Issues: Read-only
+#   Account permissions: Projects: Read and write
+# (or a classic token with the `repo` and `project` scopes).
+
+name: Add issues to project
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: add-issues-to-project
+  cancel-in-progress: false
+
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+      OWNER: left-code
+      PROJECT_NUMBER: '5'
+    steps:
+      - name: Add missing issues
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::error::The PROJECT_TOKEN secret is not set."
+            exit 1
+          fi
+
+          query="user:${OWNER} is:issue is:open archived:false -project:${OWNER}/${PROJECT_NUMBER}"
+          mapfile -t urls < <(gh api -X GET search/issues --paginate \
+            -f q="${query}" -f per_page=100 --jq '.items[].html_url')
+
+          echo "Issues not on the project: ${#urls[@]}"
+
+          added=0
+          failed=0
+          for url in "${urls[@]}"; do
+            # Output and errors are discarded: they would name private repositories in a public log.
+            if gh project item-add "${PROJECT_NUMBER}" --owner "${OWNER}" --url "${url}" >/dev/null 2>&1; then
+              added=$((added + 1))
+            else
+              failed=$((failed + 1))
+            fi
+          done
+
+          echo "Added: ${added}, failed: ${failed}"
+          if [ "${failed}" -gt 0 ]; then
+            echo "::error::${failed} issue(s) could not be added. Run the search locally to see which: gh api -X GET search/issues -f q='${query}'"
+            exit 1
+          fi
